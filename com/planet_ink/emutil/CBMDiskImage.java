@@ -696,6 +696,13 @@ public class CBMDiskImage extends D64Base
 
 	private byte[][][] parseImageDiskMap(final byte[] buf, final int fileLength)
 	{
+		if(type == ImageType.D90)
+		{
+			if(fileLength == (153*128*256))
+				throw new IllegalArgumentException("D9060 images ("+fileLength+" bytes, 128 sectors per track) are not supported; only D9090 images ("+(153*192*256)+" bytes) can be read");
+			if(fileLength != (153*192*256))
+				throw new IllegalArgumentException("Unrecognized .D90 image size: "+fileLength+" bytes (expected "+(153*192*256)+")");
+		}
 		final int numTS=numTracks(fileLength);
 		final byte[][][] tsmap=new byte[numTS+1][][];
 		int index=0;
@@ -720,7 +727,7 @@ public class CBMDiskImage extends D64Base
 		{
 			fi=F.createInputStream();
 			int len=(int)F.length();
-			byte[] buf = getRawImageData(fi, F.getName(), (int)F.length(), fileLen);
+			byte[] buf = getRawImageData(fi, F.getName(), len, fileLen);
 			if((type == ImageType.T64)
 			||(type == ImageType.LBR)
 			||(type == ImageType.ARC)
@@ -769,7 +776,7 @@ public class CBMDiskImage extends D64Base
 					fileLen[0] = buf.length;
 				len=buf.length;
 			}
-			return parseImageDiskMap(buf,len);
+			return parseImageDiskMap(buf,buf.length);
 		}
 		catch(final IOException e)
 		{
@@ -1161,6 +1168,46 @@ public class CBMDiskImage extends D64Base
 			t=unsigned(sector[0]);
 			s=unsigned(sector[1]);
 		}
+	}
+
+	/**
+	 * Recalculates the free sector counts recorded in each BAM record from the
+	 * allocation bits themselves, for callers that change those bits directly.
+	 * @return true if any count byte was changed
+	 * @throws IOException if the BAM cannot be walked
+	 */
+	public boolean updateFreeCounts() throws IOException
+	{
+		final boolean[] changed = new boolean[]{false};
+		final Set<Long> done = new HashSet<Long>();
+		bamPeruse(new BAMBack()
+		{
+			@Override
+			public boolean call(final short t, final short s, final boolean set,
+					final BAMInfo curBAM, final short bamByteOffset,
+					final short sumBamByteOffset, final short bamMask)
+			{
+				final Long key = Long.valueOf((((long)curBAM.track)<<24) | (((long)curBAM.sector)<<16) | (sumBamByteOffset&0xFFFF));
+				if((sumBamByteOffset>=0)&&(!done.contains(key)))
+				{
+					done.add(key);
+					final byte[] bamSector = diskBytes[curBAM.track][curBAM.sector];
+					final int recSectors = type.bamRecordSectors(numSectors(t));
+					int count = 0;
+					for(int i=1;i<=((recSectors+7)/8);i++)
+						count += Integer.bitCount(bamSector[sumBamByteOffset+i]&0xff);
+					if(count > recSectors)
+						count = recSectors;
+					if((bamSector[sumBamByteOffset]&0xff) != count)
+					{
+						bamSector[sumBamByteOffset] = (byte)count;
+						changed[0] = true;
+					}
+				}
+				return false;
+			}
+		});
+		return changed[0];
 	}
 
 	private boolean isSectorAllocated(final short track, final short sector) throws IOException
@@ -2655,22 +2702,16 @@ public class CBMDiskImage extends D64Base
 		final List<FileInfo> files = this.getFiles(flags);
 		if(imageFileStr.length()>0)
 		{
-			if(caseInsensitive)
+			final List<FileInfo> byName = new ArrayList<FileInfo>();
+			for(final FileInfo f : files)
 			{
-				for(final FileInfo f : files)
-				{
-					if(f.filePath.equalsIgnoreCase(imageFileStr))
-						return f;
-				}
+				if(caseInsensitive ? f.filePath.equalsIgnoreCase(imageFileStr) : f.filePath.equals(imageFileStr))
+					return f;
+				if(caseInsensitive ? f.fileName.equalsIgnoreCase(imageFileStr) : f.fileName.equals(imageFileStr))
+					byName.add(f);
 			}
-			else
-			{
-				for(final FileInfo f : files)
-				{
-					if(f.filePath.equals(imageFileStr))
-						return f;
-				}
-			}
+			if(byName.size()==1) // a bare file name, when it can only mean one file
+				return byName.get(0);
 		}
 		return null;
 	}
