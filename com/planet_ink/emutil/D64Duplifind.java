@@ -103,6 +103,7 @@ public class D64Duplifind
 		name=name.toLowerCase();
 		if(name.endsWith(".d64") || name.endsWith(".d81")
 		|| name.endsWith(".d80") || name.endsWith(".d82")
+		|| name.endsWith(".d90")
 		|| name.endsWith(".zip") || name.endsWith(".gz")
 		|| name.endsWith(".lnx") || name.endsWith(".arc")
 		|| name.endsWith(".tap") || name.endsWith(".t64")
@@ -282,7 +283,9 @@ public class D64Duplifind
 				}
 				br.close();
 				return;
-			} catch (final FileNotFoundException e1) {
+			} 
+			catch (final FileNotFoundException e1) 
+			{
 				D64Duplifind.catalog(key, filesPath, allPathFiles, flags);
 				if(flags.contains(SEARCH_FLAG.VERBOSE))
 					System.out.print("Hashing "+key+" files...");

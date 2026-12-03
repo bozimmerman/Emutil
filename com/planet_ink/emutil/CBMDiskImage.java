@@ -65,7 +65,7 @@ public class CBMDiskImage extends D64Base
 			final int[] imageFLen=new int[1];
 			this.cpmOs = CPMType.NOT;
 			diskBytes = this.initializeImage(F, imageFLen);
-			length = imageFLen[0];
+			length = imageFLen[0]; // this is a magical moment that enables much
 			if((type == ImageType.LNX)
 			||(type == ImageType.LBR)
 			||(type == ImageType.ARC)
@@ -108,7 +108,7 @@ public class CBMDiskImage extends D64Base
 					diskId = new String(hdr,162,5);
 				}
 				int firstDirTrack = 1;
-				final int numTracks = type.numTracks(length);
+				final int numTracks = numTracks();
 				final Set<TrackSec> skipThese = new TreeSet<TrackSec>();
 				if(((type == ImageType.D64)
 					||(type == ImageType.ZC6)
@@ -142,7 +142,7 @@ public class CBMDiskImage extends D64Base
 					for(int t=1;t<numTracks;t++)
 					{
 						final int startSec = (t==18)?0:17;
-						final int numSecs = type.sectors(t, cpmOs);
+						final int numSecs = numSectors(t);
 						for(int s=startSec;s<numSecs;s++)
 							skipThese.add(new TrackSec((short)t,(short)s));
 					}
@@ -170,14 +170,14 @@ public class CBMDiskImage extends D64Base
 					for(int t=1;t<firstDirTrack;t++)
 					{
 						final int startSec = 0;
-						final int numSecs = type.sectors(t, cpmOs);
+						final int numSecs = numSectors(t);
 						for(int s=startSec;s<numSecs;s++)
 							skipThese.add(new TrackSec((short)t,(short)s));
 					}
 					for(int t=38;t<=39;t++)
 					{
 						final int startSec = 0;
-						final int numSecs = type.sectors(t, cpmOs);
+						final int numSecs = numSectors(t);
 						for(int s=startSec;s<numSecs;s++)
 							skipThese.add(new TrackSec((short)t,(short)s));
 					}
@@ -186,7 +186,7 @@ public class CBMDiskImage extends D64Base
 				final List<TrackSec[]> alloBuilder = new ArrayList<TrackSec[]>();
 				final int interleave = type.interleave(cpmOs);
 				final short[] ts = new short[] { (short)firstDirTrack, (short)0};
-				short totalSecs = type.sectors(ts[0], cpmOs);
+				short totalSecs = numSectors(ts[0]);
 				while(ts[0] <= numTracks)
 				{
 					final List<TrackSec> thisUnit = new ArrayList<TrackSec>(allocUnitSize);
@@ -201,7 +201,7 @@ public class CBMDiskImage extends D64Base
 							ts[0] = (short)(ts[0] + 1);
 							if(ts[0] >= numTracks)
 								break;
-							totalSecs = type.sectors(ts[0], cpmOs);
+							totalSecs = numSectors(ts[0]);
 						}
 					}
 					if(thisUnit.size() == allocUnitSize)
@@ -219,6 +219,40 @@ public class CBMDiskImage extends D64Base
 		return length;
 	}
 
+	private short numTracks()
+	{
+		return numTracks(getLength());
+	}
+	
+	private short numTracks(int length)
+	{
+		return (short)type.numTracks(length);
+	}
+	
+	private short numSectors(final int track)
+	{
+		return numSectors(track, getLength());
+	}
+
+	private short numSectors(final int track, final int fileLength)
+	{
+		if((track<0)||(track>255))
+			return 0;
+		switch(cpmOs)
+		{
+		case C64:
+			return 17;
+		case CBM:
+			return 23;
+		case NORMAL:
+		case NOT:
+		default:
+			if((type == ImageType.D90)&&(fileLength<6000000)) // D9060 exception
+				return 128;
+			return type.secMap[track];
+		}
+	}
+
 	public byte[] getFlatBytes()
 	{
 		final byte[][][] bytes = getDiskBytes();
@@ -229,7 +263,7 @@ public class CBMDiskImage extends D64Base
 		||(type == ImageType.LNX))
 			return bytes[0][0];
 		final ByteArrayOutputStream bout=new ByteArrayOutputStream();
-		for(int t=1;t<bytes.length;t++)
+		for(int t=type.firstTrack;t<bytes.length;t++)
 		{
 			if(bytes[t] == null)
 				continue;
@@ -289,6 +323,8 @@ public class CBMDiskImage extends D64Base
 					new BAMInfo(38,6,6,255,0,5,new BAMInfo(38,9,6,255,0,5,null)))),
 					new TrackSecs(39,0,null),29,154,10,
 					new int[] {40,29,54,27,65,25,78,23,117,29,131,27,142,25,155,23,256,23}),
+		D90(".D90", new BAMInfo(1,0,16,255,0,30,null),new TrackSecs(76,10,null),0,152,1,
+					new int[] {256,192}),
 		DNP(".DNP", new BAMInfo(1,2,32,255,-1,32,null),new TrackSecs(1,0,null),35,-1,1,
 					new int[] {256,256}),
 		T64(".T64", null, null, -1, -1, -1, new int[] {256, -1}),
@@ -309,6 +345,7 @@ public class CBMDiskImage extends D64Base
 		private final int		numTracks;
 		private final short		interleave;
 		private final short[]	secMap;
+		private final short		firstTrack;
 
 		private ImageType(final String ext, final BAMInfo bam, final TrackSecs head, final int dirSecs,
 						  final int numTracks, final int interleave, final int[] secMap)
@@ -327,7 +364,21 @@ public class CBMDiskImage extends D64Base
 					curr.next = new BAMInfo(1,i+1,0,255,-1,32,null);
 					curr = curr.next;
 				}
+				firstTrack=1;
 			}
+			else
+			if(ext.equals(".D90"))
+			{
+				BAMInfo curr = bamHead;
+				for(int lo=8;lo<153;lo+=8)
+				{
+					curr.next = new BAMInfo(Math.min(lo+1,152),0,16,255,0,30,null);
+					curr = curr.next;
+				}
+				firstTrack=0;
+			}
+			else
+				firstTrack=1;
 			this.secMap = new short[256];
 			int start=0;
 			for(int i=0;i<secMap.length;i+=2)
@@ -338,21 +389,9 @@ public class CBMDiskImage extends D64Base
 			}
 		}
 
-		private short sectors(final int track, final CPMType cpm)
+		private int bamRecordSectors(final int secsPerTrack)
 		{
-			if((track<0)||(track>255))
-				return 0;
-			switch(cpm)
-			{
-			case C64:
-				return 17;
-			case CBM:
-				return 23;
-			case NORMAL:
-			case NOT:
-			default:
-				return secMap[track];
-			}
+			return (this == D90) ? 32 : secsPerTrack;
 		}
 
 		private int numTracks(final long fileSize)
@@ -648,21 +687,21 @@ public class CBMDiskImage extends D64Base
 		||(type == ImageType.SDA)
 		||(type == ImageType.LNX))
 			return fileSize;
-		final int ts=type.numTracks(fileSize);
+		final int ts=numTracks(fileSize);
 		int total=0;
-		for(int t=1;t<=ts;t++)
-			total+=(256*type.sectors(t, cpmOs));
+		for(int t=type.firstTrack;t<=ts;t++)
+			total+=(256*numSectors(t, fileSize));
 		return total;
 	}
 
 	private byte[][][] parseImageDiskMap(final byte[] buf, final int fileLength)
 	{
-		final int numTS=type.numTracks(fileLength);
+		final int numTS=numTracks(fileLength);
 		final byte[][][] tsmap=new byte[numTS+1][][];
 		int index=0;
-		for(int t=1;t<=numTS;t++)
+		for(int t=type.firstTrack;t<=numTS;t++)
 		{
-			final int secs=type.sectors(t, cpmOs);
+			final int secs=numSectors(t, fileLength);
 			tsmap[t] = new byte[secs][256];
 			for(int s=0;s<secs;s++)
 			{
@@ -1157,6 +1196,7 @@ public class CBMDiskImage extends D64Base
 		boolean hasPossD = false;
 		if((type != ImageType.D80)
 		&&(type != ImageType.D82)
+		&&(type != ImageType.D90)
 		&&(t!=0)
 		&&(t<tsmap.length)
 		&&(s<tsmap[t].length)
@@ -1200,30 +1240,37 @@ public class CBMDiskImage extends D64Base
 		if(call == null)
 			return;
 		final byte[][][] bytes=getDiskBytes();
-		final long imageSize=getLength();
 		byte[] bam=bytes[currBAM.track][currBAM.sector];
 		short bamOffset = currBAM.firstByte;
-		final int numTracks = type.numTracks(imageSize);
-		for(int t=1;t<=numTracks;t++)
+		int bamEnd = currBAM.lastByte;
+		final int numTracks = numTracks();
+		for(int t=type.firstTrack;t<=numTracks;t++)
 		{
-			if(bamOffset > currBAM.lastByte)
+			if(bamOffset > bamEnd)
 			{
 				currBAM = currBAM.next;
 				if(currBAM==null)
 					throw new IOException("BAM failure");
 				bam=bytes[currBAM.track][currBAM.sector];
 				bamOffset = currBAM.firstByte;
+				bamEnd = currBAM.lastByte;
 			}
-			final int secsPerTrack = type.sectors(t, cpmOs);
+			final int secsPerTrack = numSectors(t);
 			final int skipByte = currBAM.freeOffset;
 			final short skipOffset = (short)((skipByte < 0)?0:1);
+			final int cylBytes = (type == ImageType.D90) ? ((secsPerTrack / 32) * (skipOffset + 4)) : 0;
+			if(type == ImageType.D90)
+				bamEnd = (currBAM.firstByte + (8 * cylBytes)) - 1;
+			final int recSectors = type.bamRecordSectors(secsPerTrack);
 			for(int s=0;s<secsPerTrack;s++)
 			{
-				final short sumBamByteOffset = (short)((skipByte < 0) ? -1 : (bamOffset + skipByte));
-				final short bamByteOffset = (short)(bamOffset + skipOffset + (int)Math.round(Math.floor(s/8.0)));
+				final int recOffset = (recSectors < secsPerTrack) ? ((s / recSectors) * (skipOffset + 4)) : 0;
+				final int recSector = (recSectors < secsPerTrack) ? (s % recSectors) : s;
+				final short sumBamByteOffset = (short)((skipByte < 0) ? -1 : (bamOffset + recOffset + skipByte));
+				final short bamByteOffset = (short)(bamOffset + recOffset + skipOffset + (recSector / 8));
 				final short bamByte = (short)(bam[bamByteOffset] & 0xff);
 				short mask;
-				if(type==ImageType.DNP)
+				if((type==ImageType.DNP)||(type==ImageType.D90))
 					mask = (short)Math.round(Math.pow(2.0,7-(s%8)));
 				else
 					mask = (short)Math.round(Math.pow(2.0,s%8));
@@ -1232,6 +1279,9 @@ public class CBMDiskImage extends D64Base
 				if(call.call((short)t, (short)s, set, currBAM, bamByteOffset, sumBamByteOffset, mask))
 					return;
 			}
+			if(type == ImageType.D90)
+				bamOffset += cylBytes;
+			else
 			if(currBAM.trackOffset != 0)
 				bamOffset += currBAM.trackOffset;
 			else
@@ -1441,9 +1491,8 @@ public class CBMDiskImage extends D64Base
 				return getCPMFiles(parseFlags);
 		}
 		final byte[][][] tsmap = this.getDiskBytes();
-		final int fileSize = getLength();
 		int t=type.dirHead.track;
-		final int maxT=type.numTracks( fileSize);
+		final int maxT=numTracks();
 		int s=type.dirHead.sector;
 		final List<FileInfo> finalData=new Vector<FileInfo>();
 		BAMInfo currBAM = type.bamHead;
@@ -1512,7 +1561,7 @@ public class CBMDiskImage extends D64Base
 		{
 		case D71:
 		{
-			final int numSectors = type.sectors(53, cpmOs);
+			final int numSectors = numSectors(53);
 			for(int sec=1;sec<numSectors;sec++)
 			{
 				boolean found=false;
@@ -1560,7 +1609,7 @@ public class CBMDiskImage extends D64Base
 			numFree=sectorsFreeOnTrack( track);
 			if(numFree > 0)
 			{
-				final int secsOnTrack=type.sectors(track, cpmOs);
+				final int secsOnTrack=numSectors(track);
 				final Set<Integer> doneThisTrack = new TreeSet<Integer>();
 				short s = 0;
 				while(doneThisTrack.size()<secsOnTrack)
@@ -1625,9 +1674,8 @@ public class CBMDiskImage extends D64Base
 
 	private short[] firstFreeSector(final Set<Integer> skip) throws IOException
 	{
-		final int imageFLen = getLength();
 		final short dirTrack=type.dirHead.track;
-		final short lastTrack=(short)type.numTracks(imageFLen);
+		final short lastTrack=(short)numTracks();
 		if(type == ImageType.D71)
 		{
 			short[] sector = nextFreeSectorInDirection(dirTrack,dirTrack,(short)0,(short)35,skip);
@@ -1661,12 +1709,11 @@ public class CBMDiskImage extends D64Base
 		||(type == ImageType.T64)
 		||(cpmOs != CPMType.NOT))
 			throw new IOException("Illegal image type.");
-		final int imageFLen = getLength();
 		final List<short[]> list=new ArrayList<short[]>();
 		if(totalSectorsFree()<numSectors)
 			throw new IOException("Not enough free space.");
 		short[] ts=null;
-		final short lastTrack=(short)type.numTracks(imageFLen);
+		final short lastTrack=(short)numTracks();
 		final short dirTrack=type.dirHead.track;
 		final Set<Integer> skip=new HashSet<Integer>();
 		if(skipDirSec != null)
@@ -1754,7 +1801,7 @@ public class CBMDiskImage extends D64Base
 				return false;
 			}
 		});
-		return (short)(type.sectors(track, cpmOs) - numAllocated[0]);
+		return (short)(numSectors(track) - numAllocated[0]);
 	}
 
 	private int totalSectorsFree() throws IOException
@@ -1907,47 +1954,13 @@ public class CBMDiskImage extends D64Base
 		{
 			@Override
 			public boolean call(final short t, final short s, final boolean set,
-					final BAMInfo curBAM, final short bamByteOffset,
-					final short sumBamByteOffset, final short bamMask)
+								final BAMInfo curBAM, final short bamByteOffset,
+								final short sumBamByteOffset, final short bamMask)
 			{
 
 				final Integer tsInt=Integer.valueOf((t << 8) + s);
 				if(tsSet.contains(tsInt)&&(!set))
-				{
-					final byte[] bamSector = diskBytes[curBAM.track][curBAM.sector];
-					if(sumBamByteOffset>=0)
-					{
-						try
-						{
-							final int totalSectors=type.sectors(t, cpmOs);
-							final int sectorsFree=sectorsFreeOnTrack(t);
-							if((sectorsFree<=totalSectors)
-							&&(((bamSector[sumBamByteOffset]&0xff)==sectorsFree)))
-								bamSector[sumBamByteOffset] = (byte)((bamSector[sumBamByteOffset]&0xff)-1);
-						}
-						catch(final Exception e)
-						{
-						}
-					}
-					else
-					if(type == ImageType.D71) // the very special very messed up exception
-					{
-						try
-						{
-							final byte[] numFreeBytes = diskBytes[type.bamHead.track][type.bamHead.sector];
-							final int totalSectors=type.sectors(t, cpmOs);
-							final int sectorsFree=sectorsFreeOnTrack(t);
-							final int specialOffset = 185+t;
-							if((sectorsFree<=totalSectors)
-							&&(((numFreeBytes[specialOffset]&0xff)==sectorsFree)))
-								numFreeBytes[specialOffset] = (byte)((numFreeBytes[specialOffset]&0xff)+1);
-						}
-						catch(final Exception e)
-						{
-						}
-					}
-					bamSector[bamByteOffset] = (byte)(bamSector[bamByteOffset] | bamMask);
-				}
+					maintainFreeCount(t, curBAM, bamByteOffset, sumBamByteOffset, bamMask, false);
 				return false;
 			}
 		});
@@ -1976,7 +1989,6 @@ public class CBMDiskImage extends D64Base
 			return null;
 		final TrackSec dirts = parentDir.tracksNSecs.get(0);
 		final byte[][][] diskBytes = this.getDiskBytes();
-		final int imageFLen = getLength();
 		/*
 		if((parentDir.fileType != FileType.CBM)
 		&&(imagetype != IMAGE_TYPE.D80)
@@ -2010,7 +2022,7 @@ public class CBMDiskImage extends D64Base
 			if(numFree < 0)
 				throw new IOException("No root dir sectors free?!");
 			final short interleave=3;
-			final int secsOnTrack=type.sectors(track, cpmOs);
+			final int secsOnTrack=numSectors(track);
 			for(short s1=0;s1<interleave;s1++)
 			{
 				for(short s=s1;s<secsOnTrack;s+=interleave)
@@ -2035,9 +2047,9 @@ public class CBMDiskImage extends D64Base
 		else
 		{
 			final short track=dirts.track;
-			short[] ts= findFreeSector(track,(short)(type.numTracks(imageFLen)+1),(short)1,null);
+			short[] ts= findFreeSector(track,(short)(numTracks()+1),(short)1,null);
 			if(ts == null)
-				ts= findFreeSector((short)1,(short)(type.numTracks(imageFLen)+1),(short)1,null);
+				ts= findFreeSector((short)1,(short)(numTracks()+1),(short)1,null);
 			if(ts == null)
 				throw new IOException("No free sectors found for dir entry.");
 			sec[0]=(byte)(ts[0] & 0xff);
@@ -2050,6 +2062,62 @@ public class CBMDiskImage extends D64Base
 			allocs.add(new short[]{ts[0],ts[1]});
 			allocateSectors(allocs);
 			return new short[]{ts[0],ts[1],2};
+		}
+	}
+
+	private void maintainFreeCount(final short t, final BAMInfo curBAM,
+									final short bamByteOffset, final short sumBamByteOffset,
+									final short bamMask, final boolean allocate)
+	{
+		final byte[] bamSector = diskBytes[curBAM.track][curBAM.sector];
+		if(sumBamByteOffset>=0)
+		{
+			try
+			{
+				final int totalSectors=numSectors(t);
+				final int sectorsFree=sectorsFreeOnTrack(t);
+				if((sectorsFree<=totalSectors)
+				&&(((bamSector[sumBamByteOffset]&0xff)==sectorsFree)))
+					bamSector[sumBamByteOffset] = (byte)((bamSector[sumBamByteOffset]&0xff)-1);
+			}
+			catch(final Exception e)
+			{
+			}
+		}
+		else
+		if(type == ImageType.D71) // the very special very messed up exception
+		{
+			try
+			{
+				final byte[] numFreeBytes = diskBytes[type.bamHead.track][type.bamHead.sector];
+				final int totalSectors=numSectors(t);
+				final int sectorsFree=sectorsFreeOnTrack(t);
+				final int specialOffset = 185+t;
+				if((sectorsFree<=totalSectors)
+				&&(((numFreeBytes[specialOffset]&0xff)==sectorsFree)))
+					numFreeBytes[specialOffset] = (byte)((numFreeBytes[specialOffset]&0xff)+(allocate?-1:1));
+			}
+			catch(final Exception e)
+			{
+			}
+		}
+		bamSector[bamByteOffset] = allocate
+				? (byte)(bamSector[bamByteOffset] & (255-bamMask))
+				: (byte)(bamSector[bamByteOffset] | bamMask);
+		if((type == ImageType.D90)
+		&&(sumBamByteOffset>=0))
+		{
+			try
+			{
+				final int recSectors=type.bamRecordSectors(numSectors(t));
+				int free=0;
+				for(int i=1;i<=((recSectors+7)/8);i++)
+					free += Integer.bitCount(bamSector[sumBamByteOffset+i] & 0xff);
+				bamSector[sumBamByteOffset] = (byte)((free>recSectors)?recSectors:free);
+			}
+			catch(final Exception e)
+			{
+			}
 		}
 	}
 
@@ -2075,43 +2143,7 @@ public class CBMDiskImage extends D64Base
 
 				final Integer tsInt=Integer.valueOf((t << 8) + s);
 				if(secsToDo.contains(tsInt)&&(set))
-				{
-					final byte[] bamSector = diskBytes[curBAM.track][curBAM.sector];
-					//System.out.println(t+","+s+" => "+curBAM.track+","+curBAM.sector+","+bamByteOffset+","+bamMask);
-					if(sumBamByteOffset>=0)
-					{
-						try
-						{
-							final int totalSectors=type.sectors(t, cpmOs);
-							final int sectorsFree=sectorsFreeOnTrack(t);
-							if((sectorsFree<=totalSectors)
-							&&(((bamSector[sumBamByteOffset]&0xff)==sectorsFree)))
-								bamSector[sumBamByteOffset] = (byte)((bamSector[sumBamByteOffset]&0xff)-1);
-						}
-						catch(final Exception e)
-						{
-						}
-					}
-					else
-					if(type == ImageType.D71) // the very special very messed up exception
-					{
-						try
-						{
-							final byte[] numFreeBytes = diskBytes[type.bamHead.track][type.bamHead.sector];
-							final int totalSectors=type.sectors(t, cpmOs);
-							final int sectorsFree=sectorsFreeOnTrack(t);
-							final int specialOffset = 185+t;
-							//System.out.println(specialOffset+", "+t+":"+(numFreeBytes[specialOffset]&0xff)+"/"+sectorsFree+"/"+totalSectors);
-							if((sectorsFree<=totalSectors)
-							&&(((numFreeBytes[specialOffset]&0xff)==sectorsFree)))
-								numFreeBytes[specialOffset] = (byte)((numFreeBytes[specialOffset]&0xff)-1);
-						}
-						catch(final Exception e)
-						{
-						}
-					}
-					bamSector[bamByteOffset] = (byte)(bamSector[bamByteOffset] & (255-bamMask));
-				}
+					maintainFreeCount(t, curBAM, bamByteOffset, sumBamByteOffset, bamMask, true);
 				return false;
 			}
 		});
