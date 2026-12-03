@@ -615,6 +615,8 @@ public class D64Mod extends D64Base
 								return false;
 							}
 						});
+						if(disk.updateFreeCounts())
+							rewriteD64[0]=true;
 						System.out.println(unbammed.size()+" sectors allocated.");
 						break;
 					}
@@ -650,6 +652,8 @@ public class D64Mod extends D64Base
 								return false;
 							}
 						});
+						if(disk.updateFreeCounts())
+							rewriteD64[0]=true;
 						System.out.println(overbammed.size()+" sectors freed.");
 						break;
 					}
