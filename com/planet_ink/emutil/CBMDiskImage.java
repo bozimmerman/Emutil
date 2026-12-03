@@ -1547,8 +1547,6 @@ public class CBMDiskImage extends D64Base
 			f.size=0;
 			f.feblocks=0;
 			finalData.add(f);
-			if(type == ImageType.DNP)
-				f.tracksNSecs.add(TrackSec.valueOf((short)t,(short)s));
 			parseFlags.set(PF_READINSIDE);
 			fillFileListFromHeader(imgName, "", doneBefore, finalData, t, s, maxT,f, parseFlags);
 		}
@@ -1986,6 +1984,8 @@ public class CBMDiskImage extends D64Base
 		||(type == ImageType.SDA)
 		||(type == ImageType.T64)
 		||(cpmOs != CPMType.NOT))
+			return null;
+		if(parentDir.tracksNSecs.isEmpty()) // nothing was scanned, so nowhere to write
 			return null;
 		final TrackSec dirts = parentDir.tracksNSecs.get(0);
 		final byte[][][] diskBytes = this.getDiskBytes();
