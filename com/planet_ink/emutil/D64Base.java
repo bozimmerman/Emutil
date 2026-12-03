@@ -16,7 +16,7 @@ import com.planet_ink.emutil.CBMDiskImage.FileInfo;
 import com.planet_ink.emutil.CBMDiskImage.FileType;
 
 /*
-Copyright 2016-2024 Bo Zimmerman
+Copyright 2016-2026 Bo Zimmerman
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -32,8 +32,8 @@ limitations under the License.
 */
 public class D64Base
 {
-	final static String EMUTIL_VERSION = "3.2";
-	final static String EMUTIL_AUTHOR = "2025 Bo Zimmerman";
+	final static String EMUTIL_VERSION = "3.3";
+	final static String EMUTIL_AUTHOR = "2026 Bo Zimmerman";
 
 	final static String spaces="                                                        "
 							 + "                                                        ";

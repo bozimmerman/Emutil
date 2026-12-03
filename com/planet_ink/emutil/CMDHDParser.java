@@ -2,7 +2,7 @@ package com.planet_ink.emutil;
 import java.io.*;
 import java.util.*;
 /*
-Copyright 2016-2017 Bo Zimmerman
+Copyright 2016-2026 Bo Zimmerman
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
