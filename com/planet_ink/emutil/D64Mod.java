@@ -794,6 +794,12 @@ public class D64Mod extends D64Base
 				}
 				FileInfo targetDir = disk.findFile("/",false,parseFlags);
 				String targetFileName = null;
+				if(disk.getCPMOS() != CBMDiskImage.CPMType.NOT) // a cpm file is not a directory to insert into
+				{
+					final int slash = imageFileStr.lastIndexOf('/');
+					targetFileName = limitCBMFilename((slash >= 0) ? imageFileStr.substring(slash+1) : imageFileStr);
+				}
+				else
 				if((file != null)
 				&&((file.fileType==FileType.DIR)||(file.fileType==FileType.CBM)))
 				{

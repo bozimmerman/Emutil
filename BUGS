@@ -1,0 +1,12 @@
+Emutil known issues
+===================
+
+Only defects belong here: an entry must be a case where observed behaviour
+contradicts the disk format or the tool's own report.  Design preferences,
+policy calls and "wouldn't it be nicer if" suggestions do not go in this file.
+
+Status legend: OPEN (reproducible), CODE-READ (seen in the code, never
+executed), UNTESTED (hunch, no evidence yet).
+
+Every reproduction below was done on copies in /tmp.  The disk images under
+/arc were not modified.

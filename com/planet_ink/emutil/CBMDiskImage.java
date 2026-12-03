@@ -58,6 +58,11 @@ public class CBMDiskImage extends D64Base
 		return type;
 	}
 
+	public CPMType getCPMOS()
+	{
+		return cpmOs;
+	}
+
 	public synchronized byte[][][] getDiskBytes()
 	{
 		if(diskBytes == null)
@@ -2315,13 +2320,19 @@ public class CBMDiskImage extends D64Base
 		final List<Integer> freeAllocUnits = new ArrayList<Integer>();
 		freeAllocUnits.addAll(Arrays.asList(getFreeCPMBlocks()));
 		if(freeAllocUnits.size() < numAllocUnits)
+		{
+			errMsg("Not enough space on disk for "+F.getAbsolutePath());
 			return false;
+		}
 		final boolean bit16 = getType() == ImageType.D81;
 		final double unitsPerDirEntry = bit16 ? 8 : 16;
 		final int numDirEntriesNeeded = (int)Math.round(Math.ceil(numAllocUnits / unitsPerDirEntry));
 		final List<short[]> dirEntries = this.getFirstCPMFreeDirEntries();
 		if(dirEntries.size() < numDirEntriesNeeded)
+		{
+			errMsg("No directory space for "+F.getAbsolutePath());
 			return false;
+		}
 		String extension3="   ";
 		String filename8="        ";
 		targetFileName = targetFileName.toUpperCase();
@@ -2343,10 +2354,16 @@ public class CBMDiskImage extends D64Base
 		else
 			reFileName = filename8.trim() + "." + extension3.trim();
 		if(reFileName.trim().length()==0)
+		{
+			errMsg("Invalid file name for "+F.getAbsolutePath()+" : "+targetFileName);
 			return false;
+		}
 		final FileInfo chkF = this.findFile(reFileName, true, new BitSet(0));
 		if(chkF != null)
+		{
+			errMsg("File already exists on disk : "+reFileName);
 			return false;
+		}
 		int fullExNumber = 0;
 		int dataPos = 0;
 		final int maxBytesPerExtend = (int)Math.round(unitsPerDirEntry * allocUnitBytes);
